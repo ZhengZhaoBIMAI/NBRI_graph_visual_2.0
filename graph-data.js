@@ -1,5 +1,6 @@
 // Edit graph content here. graph.js and styles.css handle behavior and visuals.
 // Node info supports name, title, affiliation, and website for type-specific cards.
+// Optional info.image points to a local portrait or logo used on the info card.
 // Members show name + title only: e.g. "Master's Student", "PhD Student",
 // "Postdoctoral Researcher". Demo members currently use "PhD Student".
 // Collaborators use title + linked company/university (or info.affiliation).
@@ -71,11 +72,12 @@ window.nbriGraphData = {
       angle: -0.98,
       info: {
         name: "Tanya", hebrewName: "", website: "",
+        image: "assets/tanya-bloch.jpg",
         title: "",
         researchTopics: [],
         researchDomains: ["Construction Management", "Research Domain 2"],
         linkedin: "",
-        scholar: "",
+        scholar: "https://scholar.google.com/citations?user=x89Q9QsAAAAJ&hl=en",
         email: "",
       },
     },
@@ -279,7 +281,7 @@ window.nbriGraphData = {
       radius: 48,
       owner: "tanya",
       detail: true,
-      info: { name: "Data Centric Design and Construction Lab", hebrewName: "", website: "https://dcsquared.twix.technion.ac.il/" },
+      info: { name: "Data Centric Design and Construction Lab", image: "assets/dc2-lab-logo.png", hebrewName: "", website: "https://dcsquared.twix.technion.ac.il/" },
     },
     {
       id: "tanya-member-1",

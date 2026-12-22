@@ -74,11 +74,16 @@
           aria-label="Selected node information"
         >
           <button id="close-profile" class="quiet-button" type="button" aria-label="Back to ecosystem overview" hidden>&times;</button>
-          <div class="profile-heading">
-            <h2 id="info-name">National Building Research Institute</h2>
-            <div id="info-social" class="profile-social" aria-label="Academic profiles"></div>
+          <div class="profile-header">
+            <img id="info-image" class="profile-image" alt="" hidden />
+            <div class="profile-identity">
+              <div class="profile-heading">
+                <h2 id="info-name">National Building Research Institute</h2>
+                <div id="info-social" class="profile-social" aria-label="Academic profiles"></div>
+              </div>
+              <p id="info-subtitle" hidden></p>
+            </div>
           </div>
-          <p id="info-subtitle"></p>
           <dl id="info-fields"></dl>
         </aside>
       </section>

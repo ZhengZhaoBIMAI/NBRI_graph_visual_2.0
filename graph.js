@@ -21,6 +21,7 @@ const nodes = window.nbriGraphData.nodes.map((node) => ({
 const links = window.nbriGraphData.links.map((link) => ({ ...link }));
 
 const nodeById = new Map(nodes.map((node) => [node.id, node]));
+const detailFocusKinds = new Set(["lab", "preview", "collaborator", "academic-collaborator"]);
 const researcherIds = new Set(
   nodes.filter((node) => node.kind === "researcher").map((node) => node.id),
 );
@@ -46,6 +47,7 @@ let suppressBackgroundClick = false;
 let pinnedInfoNode = null;
 const requestedFocus = new URLSearchParams(window.location.search).get("focus");
 let pinnedResearcher = researcherIds.has(requestedFocus) ? requestedFocus : null;
+let detailFocus = null;
 let draggingNode = null;
 let dragPointer = null;
 let dragOffset = null;
@@ -86,12 +88,7 @@ nodes.forEach((node) => {
   }
   node.element.append(node.shape, node.text);
   layers.nodes.append(node.element);
-  bindInfoEvents(node);
-
-  if (node.kind === "researcher") {
-    bindResearcherEvents(node.element, node.id);
-  }
-
+  bindNodeEvents(node);
 });
 
 svg.addEventListener("pointermove", event => {
@@ -174,7 +171,7 @@ svg.addEventListener("click", (event) => {
     return;
   }
   if (event.target === svg) {
-    resetProfile({ restoreOverview: Boolean(pinnedResearcher) });
+    resetProfile({ restoreOverview: Boolean(pinnedResearcher || detailFocus) });
   }
 });
 
@@ -400,40 +397,45 @@ function externalLabelY(node) {
   return visualRadius + 18;
 }
 
-function bindInfoEvents(node) {
-  node.element.addEventListener("pointerenter", event => {
-    if (event.pointerType === "touch" || event.buttons || draggingNode || backgroundPan || pinchGesture) return;
+function bindNodeEvents(node) {
+  node.element.addEventListener("pointermove", event => {
+    if (detailFocus || event.pointerType === "touch" || event.buttons || draggingNode || backgroundPan || pinchGesture) return;
     if (node.element.getAttribute("aria-hidden") === "true" || pinnedInfoNode === node.id) return;
+    if (!nodeInCurrentFocus(node, pinnedResearcher)) return;
     // Hover changes only the card. Retain it on leave so its links remain usable.
     pinnedInfoNode = node.id;
     updateInfoCard();
   });
-  node.element.addEventListener("click", () => {
-    if (node.kind === "researcher") return;
-    if (node.kind === "root") resetProfile();
-    else {
+  const activate = () => {
+    if (!nodeInCurrentFocus(node, pinnedResearcher)) {
+      resetProfile({ restoreOverview: true });
+    } else if (node.kind === "root" || node.id === pinnedResearcher) {
+      resetProfile();
+    } else if (node.kind === "researcher" || detailFocusKinds.has(node.kind)) {
+      selectProfileNode(node);
+    } else {
       pinnedInfoNode = node.id;
       updateInfoCard();
+      if (detailFocus) frameGraph();
     }
-  });
-}
-
-function bindResearcherEvents(element, researcherId) {
-  element.addEventListener("click", event => {
-    event.stopPropagation();
-    if (pinnedResearcher === researcherId) resetProfile();
-    else selectProfileNode(nodeById.get(researcherId));
-  });
-  element.addEventListener("keydown", event => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    if (pinnedResearcher === researcherId) resetProfile();
-    else selectProfileNode(nodeById.get(researcherId));
-  });
+  };
+  node.element.addEventListener("click", activate);
+  if (detailFocusKinds.has(node.kind)) {
+    node.element.setAttribute("role", "button");
+  }
+  if (node.kind === "researcher" || detailFocusKinds.has(node.kind)) {
+    node.element.addEventListener("keydown", event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      activate();
+      detailFocus?.node.element.focus({ preventScroll: true });
+    });
+  }
 }
 
 function setPinnedResearcher(researcherId) {
   pinnedResearcher = researcherId;
+  detailFocus = null;
   // Preserve the canvas unless the caller explicitly restores the overview.
   userRootOverride = !researcherId;
   manualDetailPositions.clear();
@@ -476,6 +478,7 @@ function resize() {
   }
   applyGraphZoom(graphZoom, viewportReady ? oldCenter : center);
   viewportReady = true;
+  if (detailFocus) frameGraph();
 }
 
 function updateCamera() {
@@ -528,19 +531,29 @@ function unobscuredFrame() {
 }
 
 function frameGraph(readable = false, { includeFiltered = false } = {}) {
+  const frame = unobscuredFrame();
+  const screenCenter = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+  if (detailFocus) {
+    const { node, nodeIds } = detailFocus;
+    const bounds = [...nodeIds].map((id) => {
+      const member = nodeById.get(id);
+      return worldLayoutBox(member, member);
+    }).reduce(unionBox);
+    const horizontalRadius = Math.max(node.x - bounds.x, bounds.x + bounds.width - node.x);
+    const verticalRadius = Math.max(node.y - bounds.y, bounds.y + bounds.height - node.y);
+    const scale = Math.min(frame.width / (2 * horizontalRadius + 40), frame.height / (2 * verticalRadius + 40), 1);
+    zoomAt(scale, screenCenter, node);
+    return;
+  }
   const activeId = activeResearcher();
   const opacityForFrame = includeFiltered ? baseNodeOpacity : nodeOpacity;
   const relevant = nodes.filter(node => opacityForFrame(node, activeId) > 0.12 &&
     (!activeId || nodeInFocusSubtree(node, activeId)));
   if (!relevant.length) return;
   const bounds = relevant.map(node => worldLayoutBox(node, node)).reduce(unionBox);
-  const frame = unobscuredFrame();
   const scale = Math.min(frame.width / (bounds.width + 64), frame.height / (bounds.height + 64), 1);
   const focus = readable && scale < 0.85 && pinnedResearcher ? nodeById.get(pinnedResearcher) : null;
-  zoomAt(readable ? Math.max(0.85, scale) : scale, {
-    x: frame.x + frame.width / 2,
-    y: frame.y + frame.height / 2,
-  }, focus || {
+  zoomAt(readable ? Math.max(0.85, scale) : scale, screenCenter, focus || {
     x: bounds.x + bounds.width / 2,
     y: bounds.y + bounds.height / 2,
   });
@@ -588,6 +601,8 @@ function seedPositions() {
 
 function startGraph() {
   resize();
+  const requestedNode = nodeById.get(requestedFocus);
+  if (detailFocusKinds.has(requestedNode?.kind)) setProfileFocus(requestedNode);
   nodes.forEach(updateNodeHitArea);
   seedPositions();
   updateInfoCard();
@@ -677,9 +692,29 @@ function rootTargetForResearcher(researcherId) {
   });
 }
 
-function selectProfileNode(node) {
+function setProfileFocus(node) {
+  if (node.kind === "preview") {
+    node = nodes.find(candidate => candidate.kind === "lab" && candidate.owner === node.owner) || node;
+  }
   setPinnedResearcher(node.kind === "researcher" ? node.id : node.owner || null);
   pinnedInfoNode = node.id;
+  if (detailFocusKinds.has(node.kind) && node.kind !== "preview") {
+    const connectedLinks = links.filter(link => !link.preview && (link.source === node.id || link.target === node.id));
+    detailFocus = {
+      node,
+      links: new Set(connectedLinks),
+      nodeIds: new Set([node.id, ...connectedLinks.flatMap(link => [link.source, link.target])]),
+    };
+  }
+}
+
+function selectProfileNode(node) {
+  setProfileFocus(node);
+  if (detailFocus) {
+    searchIsOpen = false;
+    searchBody.hidden = true;
+    setDomainFilterOpen(false);
+  }
   updateInfoCard();
   settleLayout();
   render();
@@ -692,7 +727,7 @@ function updateInfoCard() {
   updateSearchPanelHeight();
 }
 
-function resetProfile({ restoreOverview = false } = {}) {
+function resetProfile({ restoreOverview = Boolean(detailFocus) } = {}) {
   setPinnedResearcher(null);
   pinnedInfoNode = null;
   updateInfoCard();
@@ -1842,12 +1877,13 @@ function spring(link, delta) {
 
 function render() {
   const activeId = activeResearcher();
+  const hasFocus = Boolean(activeId || detailFocus);
   const edgeLabelOccupied = nodes
     .filter((node) => nodeOpacity(node, activeId) > 0.12)
     .map((node) => worldLayoutBox(node, { x: node.x, y: node.y }));
 
   links.forEach((link) => {
-    const opacity = linkOpacity(link, activeId);
+    const opacity = linkOpacity(link, activeId) * (detailFocus && !detailFocus.links.has(link) ? 0.16 : 1);
     link.element.setAttribute("x1", link.sourceNode.x);
     link.element.setAttribute("y1", link.sourceNode.y);
     link.element.setAttribute("x2", link.targetNode.x);
@@ -1870,19 +1906,20 @@ function render() {
 
   nodes.forEach((node) => {
     const opacity = nodeOpacity(node, activeId);
-    const onFocusPath = nodeInFocusSubtree(node, activeId);
+    const onFocusPath = nodeInCurrentFocus(node, activeId);
 
     node.element.setAttribute("transform", `translate(${node.x} ${node.y})`);
     node.element.style.opacity = opacity;
-    const detailIsInteractive = !node.detail || node.owner === pinnedResearcher;
+    const detailIsInteractive = !node.detail || node.owner === pinnedResearcher || onFocusPath;
     const interactive = opacity > 0.12 && detailIsInteractive;
     node.element.style.pointerEvents = interactive ? "auto" : "none";
-    node.element.setAttribute("tabindex", interactive && node.kind === "researcher" ? "0" : "-1");
+    node.element.setAttribute("tabindex", interactive && (node.kind === "researcher" || detailFocusKinds.has(node.kind)) ? "0" : "-1");
     node.element.setAttribute("aria-hidden", String(!interactive));
-    node.element.classList.toggle("active", Boolean(activeId && onFocusPath));
+    node.element.classList.toggle("active", hasFocus && onFocusPath);
+    node.element.classList.toggle("is-focus-center", detailFocus?.node === node);
     node.element.classList.toggle(
       "dimmed",
-      Boolean(activeId && !onFocusPath),
+      hasFocus && !onFocusPath,
     );
   });
 }
@@ -1972,6 +2009,10 @@ function edgeLabelOpacity(link, activeId, linkOpacityValue) {
     return 0;
   }
 
+  if (detailFocus) {
+    return detailFocus.links.has(link) ? 1 : 0;
+  }
+
   if (link.detail) {
     return link.owner === activeId ? 1 : 0;
   }
@@ -1980,10 +2021,12 @@ function edgeLabelOpacity(link, activeId, linkOpacityValue) {
 }
 
 function nodeOpacity(node, activeId) {
-  return baseNodeOpacity(node, activeId) * (matchesFilters(node) ? 1 : 0.1);
+  const focusOpacity = detailFocus && !detailFocus.nodeIds.has(node.id) ? 0.2 : 1;
+  return baseNodeOpacity(node, activeId) * focusOpacity * (matchesFilters(node) ? 1 : 0.1);
 }
 
 function baseNodeOpacity(node, activeId) {
+  if (detailFocus?.nodeIds.has(node.id)) return 1;
   if (node.detail) {
     return node.owner === activeId ? 1 : 0;
   }
@@ -2000,6 +2043,7 @@ function linkOpacity(link, activeId) {
 }
 
 function baseLinkOpacity(link, activeId) {
+  if (detailFocus?.links.has(link)) return 0.94;
   if (link.detail) {
     return link.owner === activeId ? 0.94 : 0;
   }
@@ -2031,6 +2075,10 @@ function linkWidth(link, activeId) {
 
 function nodeInFocusSubtree(node, activeId) {
   return !activeId || node.id === "nbri" || node.id === activeId || node.owner === activeId;
+}
+
+function nodeInCurrentFocus(node, activeId) {
+  return detailFocus ? detailFocus.nodeIds.has(node.id) : nodeInFocusSubtree(node, activeId);
 }
 
 function linkInFocusSubtree(link, activeId) {

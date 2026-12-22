@@ -187,6 +187,7 @@ select {
 }
 
 .graph-link {
+  pointer-events: none;
   vector-effect: non-scaling-stroke;
   transition:
     stroke 260ms ease,
@@ -479,6 +480,10 @@ select {
     drop-shadow(0 0 8px rgba(0, 179, 198, 0.68));
 }
 
+.node.is-focus-center :is(.lab-icon, .person-icon) {
+  filter: drop-shadow(0 0 3px #00b3c6) drop-shadow(0 8px 14px #0038b845);
+}
+
 /* Both panels float above one edge-to-edge canvas. */
 .graph-stage { position: absolute; inset: 0; width: 100%; height: 100%; }
 .node-info {
@@ -496,6 +501,25 @@ select {
 .node-info.is-institute { width: 660px; }
 .node-info.is-compact { width: 400px; gap: 8px; }
 .node-info.is-institute h2 { font-size: 24px; }
+.node-info .profile-header { display: flex; align-items: center; gap: 16px; }
+.node-info .profile-identity { min-width: 0; }
+.profile-image {
+  flex: none;
+  width: 76px;
+  height: 64px;
+  padding: 8px;
+  border-radius: 12px;
+  object-fit: contain;
+  background: #f1f6fd;
+}
+.profile-image.is-portrait { width: 80px; height: 80px; padding: 0; border-radius: 50%; object-fit: cover; object-position: center 30%; }
+.profile-image.is-placeholder { padding: 14px; }
+.profile-image.is-portrait.is-placeholder { padding: 22px; object-fit: contain; }
+.node-info.is-compact .profile-image { width: 48px; height: 48px; }
+.node-info.is-compact .profile-image.is-placeholder { padding: 12px; }
+.node-info:is([data-node-kind="lab"], [data-node-kind="preview"]) .profile-header { flex-direction: column; align-items: stretch; }
+.node-info:is([data-node-kind="lab"], [data-node-kind="preview"]) .profile-image { align-self: center; width: min(100%, 230px); height: 88px; padding: 0; background: transparent; }
+.node-info:is([data-node-kind="lab"], [data-node-kind="preview"]) .profile-image.is-placeholder { padding: 14px; }
 .node-info .profile-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 10px; padding-right: 12px; }
 .node-info h2 { font-size: 26px; line-height: 1.3; font-weight: 700; letter-spacing: -.3px; overflow-wrap: normal; word-break: normal; hyphens: none; }
 .node-info .profile-social { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; }
@@ -584,6 +608,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
   #domain-options { gap: 6px; }
   .node-info, .node-info.is-institute, .node-info.is-compact { right: 12px; left: 12px; bottom: 70px; width: auto; max-width: none; padding: 20px; max-height: 32dvh; }
   .node-info h2, .node-info.is-institute h2 { font-size: 24px; }
+  .node-info .profile-header { gap: 12px; }
+  .profile-image.is-portrait { width: 64px; height: 64px; }
+  .profile-image.is-portrait.is-placeholder { padding: 17px; }
   #info-subtitle { font-size: 17px; }
   .node-info dl { gap: 15px; margin-top: 13px; }
   .graph-controls { left: 12px; bottom: 24px; }

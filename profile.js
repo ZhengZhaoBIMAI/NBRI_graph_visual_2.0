@@ -15,6 +15,42 @@ const nbriProfileTemplates = {
   hub: { subtitle: "Research Group", website: true },
 };
 
+const portraitKinds = new Set(["researcher", "member", "collaborator", "academic-collaborator"]);
+const profileLogoFallbacks = {
+  lab: "laboratory.png",
+  preview: "laboratory.png",
+  hub: "laboratory.png",
+  workplace: "workplace-node.png",
+  partner: "workplace-node.png",
+  root: "university-node.png",
+  university: "university-node.png",
+};
+
+function updateProfileImage(node, name) {
+  const image = document.querySelector("#info-image");
+  const portrait = portraitKinds.has(node.kind);
+  const fallback = portrait ? "person-node.png" : profileLogoFallbacks[node.kind];
+  const supplied = node.info?.image;
+  const base = window.nbriGraphBase || "./";
+  const showFallback = () => {
+    image.onerror = null;
+    image.hidden = !fallback;
+    image.classList.add("is-placeholder");
+    image.alt = portrait ? "No profile photo" : "";
+    if (fallback) image.src = base + fallback;
+  };
+  image.classList.toggle("is-portrait", portrait);
+  if (!supplied) {
+    showFallback();
+    return;
+  }
+  image.hidden = false;
+  image.classList.remove("is-placeholder");
+  image.alt = portrait ? name : `${name} logo`;
+  image.onerror = showFallback;
+  image.src = base + supplied;
+}
+
 window.renderNbriProfile = function (node, graphNodes = window.nbriGraphData.nodes) {
   // An overview lab preview uses the same name and fields as its expanded node.
   if (node.kind === "preview") {
@@ -34,7 +70,9 @@ window.renderNbriProfile = function (node, graphNodes = window.nbriGraphData.nod
       ? label.replace(/^(Prof\.|Dr\.)\s*/, "")
       : ["lab", "preview"].includes(target.kind) ? label : clean(target.info?.name) || label;
   };
-  document.querySelector("#info-name").textContent = displayName(node);
+  const name = displayName(node);
+  document.querySelector("#info-name").textContent = name;
+  updateProfileImage(node, name);
   const subtitle = document.querySelector("#info-subtitle");
   subtitle.textContent = template.titlePlaceholder
     ? clean(info.title) || template.titlePlaceholder
