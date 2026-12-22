@@ -409,7 +409,7 @@ function bindNodeEvents(node) {
   const activate = () => {
     if (!nodeInCurrentFocus(node, pinnedResearcher)) {
       resetProfile({ restoreOverview: true });
-    } else if (node.kind === "root" || node.id === pinnedResearcher) {
+    } else if (node.kind === "root" || (!detailFocus && node.id === pinnedResearcher)) {
       resetProfile();
     } else if (node.kind === "researcher" || detailFocusKinds.has(node.kind)) {
       selectProfileNode(node);
