@@ -45,6 +45,7 @@ let dragStartScreen = null;
 let backgroundPan = null;
 let suppressBackgroundClick = false;
 let pinnedInfoNode = null;
+let hoveredInfoNode = null;
 const requestedFocus = new URLSearchParams(window.location.search).get("focus");
 let pinnedResearcher = researcherIds.has(requestedFocus) ? requestedFocus : null;
 let detailFocus = null;
@@ -120,6 +121,7 @@ svg.addEventListener("pointermove", event => {
 
 svg.addEventListener("pointerdown", event => {
   if (event.pointerType === "mouse" && event.button !== 0) return;
+  setHoveredInfoNode(null);
   if (!activePointers.size) suppressBackgroundClick = false;
   activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (activePointers.size >= 2) {
@@ -399,12 +401,12 @@ function externalLabelY(node) {
 
 function bindNodeEvents(node) {
   node.element.addEventListener("pointermove", event => {
-    if (detailFocus || event.pointerType === "touch" || event.buttons || draggingNode || backgroundPan || pinchGesture) return;
-    if (node.element.getAttribute("aria-hidden") === "true" || pinnedInfoNode === node.id) return;
-    if (!nodeInCurrentFocus(node, pinnedResearcher)) return;
-    // Hover changes only the card. Retain it on leave so its links remain usable.
-    pinnedInfoNode = node.id;
-    updateInfoCard();
+    if (event.pointerType === "touch" || event.buttons || draggingNode || backgroundPan || pinchGesture) return;
+    if (node.element.getAttribute("aria-hidden") === "true") return;
+    setHoveredInfoNode(node.id);
+  });
+  node.element.addEventListener("pointerleave", () => {
+    if (hoveredInfoNode === node.id) setHoveredInfoNode(null);
   });
   const activate = () => {
     if (!nodeInCurrentFocus(node, pinnedResearcher)) {
@@ -415,6 +417,7 @@ function bindNodeEvents(node) {
       selectProfileNode(node);
     } else {
       pinnedInfoNode = node.id;
+      hoveredInfoNode = null;
       updateInfoCard();
       if (detailFocus) frameGraph();
     }
@@ -436,6 +439,7 @@ function bindNodeEvents(node) {
 function setPinnedResearcher(researcherId) {
   pinnedResearcher = researcherId;
   detailFocus = null;
+  hoveredInfoNode = null;
   // Preserve the canvas unless the caller explicitly restores the overview.
   userRootOverride = !researcherId;
   manualDetailPositions.clear();
@@ -721,8 +725,16 @@ function selectProfileNode(node) {
   frameGraph(Boolean(pinnedResearcher));
 }
 
+function setHoveredInfoNode(nodeId) {
+  if (hoveredInfoNode === nodeId) return;
+  const selectedId = pinnedInfoNode || pinnedResearcher || "nbri";
+  const previousId = hoveredInfoNode || selectedId;
+  hoveredInfoNode = nodeId;
+  if ((hoveredInfoNode || selectedId) !== previousId) updateInfoCard();
+}
+
 function updateInfoCard() {
-  const node = nodeById.get(pinnedInfoNode || pinnedResearcher || "nbri");
+  const node = nodeById.get(hoveredInfoNode || pinnedInfoNode || pinnedResearcher || "nbri");
   window.renderNbriProfile(node, nodes, selectProfileNode);
   updateSearchPanelHeight();
 }
@@ -1911,7 +1923,7 @@ function render() {
     node.element.setAttribute("transform", `translate(${node.x} ${node.y})`);
     node.element.style.opacity = opacity;
     const detailIsInteractive = !node.detail || node.owner === pinnedResearcher || onFocusPath;
-    const interactive = opacity > 0.12 && detailIsInteractive;
+    const interactive = opacity > 0.03 && detailIsInteractive;
     node.element.style.pointerEvents = interactive ? "auto" : "none";
     node.element.setAttribute("tabindex", interactive && (node.kind === "researcher" || detailFocusKinds.has(node.kind)) ? "0" : "-1");
     node.element.setAttribute("aria-hidden", String(!interactive));
